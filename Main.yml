@@ -1,0 +1,45 @@
+name: Windows RDP (Public 16GB)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Enable RDP & Configure User
+        shell: pwsh
+        run: |
+          $password = ConvertTo-SecureString "${{ secrets.RDP_PASSWORD }}" -AsPlainText -Force
+          Set-LocalUser -Name "runneradmin" -Password $password
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member "runneradmin" -ErrorAction SilentlyContinue
+
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+
+      - name: Display Runner Specs & Connection Info
+        shell: pwsh
+        run: |
+          $tsIP = (tailscale ip -4)
+          $cpu = (Get-CimInstance Win32_Processor).NumberOfLogicalProcessors
+          $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+
+          Write-Host "========================================="
+          Write-Host "CPU Cores:        $cpu"
+          Write-Host "Total RAM:        $ramGB GB"
+          Write-Host "Tailscale RDP IP: $tsIP"
+          Write-Host "Username:         runneradmin"
+          Write-Host "Password:         [Stored in RDP_PASSWORD secret]"
+          Write-Host "========================================="
+
+          while ($true) {
+            Start-Sleep -Seconds 60
+          }
